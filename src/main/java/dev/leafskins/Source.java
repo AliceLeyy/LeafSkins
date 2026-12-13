@@ -56,6 +56,12 @@ record Source(String key, URI image, String model) {
         return new Source(key, null, null);
     }
 
+    String permission() {
+        if (named()) return "leafskins.select";
+        if (url()) return "leafskins.url";
+        return key.startsWith("id:") ? "leafskins.uuid" : "leafskins.set";
+    }
+
     boolean named() {
         return key.startsWith("named:");
     }

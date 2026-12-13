@@ -136,6 +136,7 @@ final class CommandService implements BasicCommand {
                     default -> args.length == 1;
                 });
         switch (cmd) {
+            case "random" -> plugin.players.request(p, p, RANDOM, null);
             case "reset" -> plugin.players.request(p, p, RESET, null);
             case "refresh" -> plugin.players.request(p, p, REFRESH, null);
             case "info" -> plugin.tell(p, "info", plugin.players.info(p));
@@ -146,7 +147,7 @@ final class CommandService implements BasicCommand {
             }
             case "gui" -> {
                 if (!c.gui()) throw new Failure(DENIED);
-                SkinMenu.open(plugin, p, 0);
+                plugin.menus.open(p);
             }
             default -> {
                 Source src =
@@ -159,7 +160,6 @@ final class CommandService implements BasicCommand {
                                             args.length == 3 ? args[2] : "auto",
                                             c.infra().hosts());
                             case "select" -> Source.named(args[1]);
-                            case "random" -> SkinService.pick(c, true);
                             default -> throw new Failure(INVALID);
                         };
                 plugin.players.request(p, p, SELECT, src);
@@ -175,8 +175,10 @@ final class CommandService implements BasicCommand {
                 var target = Bukkit.getPlayerExact(args[1]);
                 if (!visible(sender, target)) throw new Failure(MISSING);
                 if (cmd.equals("inspect")) plugin.tell(sender, "info", plugin.players.info(target));
-                else if (cmd.equals("reset")) plugin.players.request(target, sender, RESET, null);
-                else plugin.players.request(target, sender, SELECT, Source.input(args[2], hosts));
+                else if (cmd.equals("reset"))
+                    plugin.players.request(target, sender, ADMIN_RESET, null);
+                else
+                    plugin.players.request(target, sender, ADMIN_SET, Source.input(args[2], hosts));
             }
             case "create", "delete" -> {
                 require(args.length == (cmd.equals("create") ? 3 : 2));

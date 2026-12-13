@@ -150,4 +150,17 @@ class StorageTest {
                     Source.account("a".repeat(32)));
         }
     }
+
+    @Test
+    void failedCatalogReadRollsBackEdit() throws Exception {
+        try (var db = open();
+                var c = connect();
+                var p = c.createStatement()) {
+            assertEquals(List.of("first"), db.define("first", texture));
+            p.executeUpdate("UPDATE ls_named SET skin_name='invalid!' WHERE skin_name='first'");
+            fails(INVALID, () -> db.define("second", texture));
+            fails(MISSING, () -> db.named("second"));
+            assertEquals(1, p.executeQuery("SELECT count(*) FROM ls_named").getInt(1));
+        }
+    }
 }

@@ -48,6 +48,7 @@ final class ConfigurationService {
             boolean debug,
             boolean random,
             List<Source> defaults,
+            Map<Source, String> defaultLabels,
             Set<String> blocked,
             Set<String> restricted,
             Map<String, String> messages) {
@@ -218,9 +219,22 @@ final class ConfigurationService {
                                 "applied"));
         for (var k : Failure.Kind.values()) required.add(k.name());
         for (String lang : List.of("en_US", "vi_VN")) {
-            var file = read("messages/" + lang + ".yml");
-            for (String key : required) {
-                String template = file.str(key);
+            String path = "messages/" + lang + ".yml";
+            var file = read(path);
+            // Old installations keep their titles and overrides without a file rewrite.
+            FileMap bundled;
+            try (var input = ConfigurationService.class.getResourceAsStream("/" + path)) {
+                bundled =
+                        new FileMap(new Yaml(new SafeConstructor(new LoaderOptions())).load(input));
+            }
+            var keys = new HashSet<>(required);
+            for (Object key : bundled.map.keySet())
+                if (key instanceof String k && k.startsWith("gui-")) keys.add(k);
+            for (String key : keys) {
+                String template =
+                        key.startsWith("gui-") && !file.map.containsKey(key)
+                                ? bundled.str(key)
+                                : file.str(key);
                 require(template.length() < 4096);
                 MiniMessage.builder()
                         .strict(true)
@@ -229,8 +243,12 @@ final class ConfigurationService {
                 if (language.equals(lang)) messages.put(key, template);
             }
         }
-        var defaults = s.list("defaults").stream().map(v -> Source.input(v, Set.of())).toList();
-        require(defaults.size() <= 18);
+        var labels = s.list("defaults");
+        require(labels.size() <= 18);
+        var defaults = labels.stream().map(v -> Source.input(v, Set.of())).toList();
+        var display = new HashMap<Source, String>();
+        for (int i = 0; i < defaults.size(); i++)
+            display.putIfAbsent(defaults.get(i), labels.get(i));
         return new Config(
                 infra,
                 c.num("cooldown-seconds", 0, 86400),
@@ -238,6 +256,7 @@ final class ConfigurationService {
                 c.flag("debug"),
                 s.flag("random-default"),
                 defaults,
+                Map.copyOf(display),
                 policy(s.list("blacklist")),
                 policy(s.list("protected")),
                 Map.copyOf(messages));

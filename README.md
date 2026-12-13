@@ -24,9 +24,11 @@ Each player verb uses `leafskins.<verb>`. All default to everyone except URL acc
 | `/skin refresh` | Refresh a saved account or named entry. Image selections reuse the saved signed property. Re-submit the URL to request new generation after cache invalidation. |
 | `/skin random` | Select and save one configured default. |
 | `/skin list` | List known names and defaults. |
-| `/skin gui` | Open a paginated catalog. Icons require no skin lookup. A click uses normal source permissions, admission and cooldown. |
+| `/skin gui` | Left-click a skin to review it, then accept to apply and save or cancel to return to the same page. Icons require no lookup. Normal source permissions and cooldown apply. |
 | `/skin info` | Show the current selection and model when known. |
 | `/skin help` | Show player syntax. |
+
+See the [GUI layout, security review and regression results](docs/gui-review.md) for the updated catalog and confirmation flow. Existing message files can override the bundled `gui-*` templates without a migration.
 
 Operators also default to `leafskins.bypass.cooldown` and `leafskins.protected`. The latter permits protected sources. A blacklist has no permission bypass. Administrators can configure individual names, UUIDs, quoted named entries or `hash:<hex>` values. Policies are checked against the source and the signed owner, name and texture hash. A directly authenticated original has a protected-owner exception. An image copied to another account may have a different source identity. Use a texture hash for content restrictions. Rules apply during resolution and restoration. Reload does not forcibly strip a currently displayed skin.
 

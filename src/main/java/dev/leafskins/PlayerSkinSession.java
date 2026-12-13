@@ -14,6 +14,8 @@ final class PlayerSkinSession {
     String selection = "original";
     boolean connected = true;
     boolean cancellable;
+    boolean guiPending;
+    int pendingAttempt = -1;
 
     PlayerSkinSession(UUID player, String name, String value, String signature) {
         this.player = player;
@@ -23,7 +25,14 @@ final class PlayerSkinSession {
     }
 
     Token next() {
-        return new Token(player, session, ++revision);
+        pendingAttempt = -1;
+        guiPending = false;
+        revision++;
+        return token();
+    }
+
+    Token token() {
+        return new Token(player, session, revision);
     }
 
     boolean current(Token token) {

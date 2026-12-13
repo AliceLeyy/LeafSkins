@@ -283,25 +283,22 @@ final class JdbcRepository implements SkinRepository {
 
     @Override
     public List<String> names() {
-        return tx(
-                c -> {
-                    var list = new ArrayList<String>();
-                    try (var p =
-                                    query(
-                                            c,
-                                            "SELECT skin_name FROM ls_named ORDER BY skin_name"
-                                                + " LIMIT 512");
-                            var r = p.executeQuery()) {
-                        while (r.next()) list.add(Source.name(r.getString(1)));
-                    }
-                    return List.copyOf(list);
-                });
+        return tx(JdbcRepository::names);
+    }
+
+    private static List<String> names(Connection c) throws SQLException {
+        var list = new ArrayList<String>();
+        try (var p = query(c, "SELECT skin_name FROM ls_named ORDER BY skin_name LIMIT 512");
+                var r = p.executeQuery()) {
+            while (r.next()) list.add(Source.name(r.getString(1)));
+        }
+        return List.copyOf(list);
     }
 
     @Override
-    public void define(String name, Texture texture) {
+    public List<String> define(String name, Texture texture) {
         Source.name(name);
-        tx(
+        return tx(
                 c -> {
                     if (texture == null) {
                         if (update(c, "DELETE FROM ls_named WHERE skin_name=?", name) == 0)
@@ -319,7 +316,8 @@ final class JdbcRepository implements SkinRepository {
                                 texture.id());
                     }
                     if (writes.getAndIncrement() % 32 == 0) clean(c);
-                    return null;
+                    // Publish a snapshot only if both the edit and the listing succeed.
+                    return names(c);
                 });
     }
 

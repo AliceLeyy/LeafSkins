@@ -8,7 +8,13 @@ import dev.leafskins.SkinRepository.Preference;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class SkinService {
-    record Choice(Source source, Texture texture) {}
+    // Reset/fallback clears the preference but still has a policy source to recheck.
+    record Choice(
+            Source source, Texture texture, Source policySource, boolean authenticatedOriginal) {
+        Choice(Source source, Texture texture) {
+            this(source, texture, source, false);
+        }
+    }
 
     private final TextureValidator validator;
     private final SkinResolver resolver;
@@ -64,18 +70,20 @@ final class SkinService {
         try {
             if (original != null && !refresh && (ownSigned || !online)) {
                 c.allow(null, original, access || online && ownSigned);
-                return new Choice(null, original);
+                return new Choice(null, original, null, online && ownSigned);
             }
             Source own =
                     online || ownSigned
                             ? Source.account(session.player.toString())
                             : Source.account(Source.name(session.name));
-            return new Choice(null, resolve(c, own, refresh, online || access, deadline));
+            return new Choice(
+                    null, resolve(c, own, refresh, online || access, deadline), own, online);
         } catch (Failure e) {
             boolean absent = e.kind == MISSING || e.kind == INVALID || e.kind == DENIED;
             if (!absent && (refresh || c.defaults().isEmpty())) throw e;
             if (c.defaults().isEmpty()) return new Choice(null, null);
-            return new Choice(null, resolve(c, pick(c, c.random()), false, access, deadline));
+            var fallback = pick(c, c.random());
+            return new Choice(null, resolve(c, fallback, false, access, deadline), fallback, false);
         }
     }
 }

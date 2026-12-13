@@ -43,7 +43,7 @@ class PipelineTest {
         }
 
         @Override
-        public void define(String name, Texture texture) {
+        public List<String> define(String name, Texture texture) {
             throw new UnsupportedOperationException();
         }
 

@@ -22,6 +22,11 @@ dependencies {
     implementation("com.zaxxer:HikariCP:7.0.2")
     implementation("org.mariadb.jdbc:mariadb-java-client:3.5.6") { isTransitive = false }
     implementation("org.apache.httpcomponents.client5:httpclient5:5.5.1")
+    testImplementation("org.mockito:mockito-core:5.23.0")
+    testRuntimeOnly("net.kyori:adventure-text-logger-slf4j:5.2.0")
+    testRuntimeOnly("org.apache.logging.log4j:log4j-api:2.26.0")
+    testRuntimeOnly("org.joml:joml:1.10.9")
+    testRuntimeOnly("net.md-5:bungeecord-chat:1.21-R0.2") { isTransitive = false }
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

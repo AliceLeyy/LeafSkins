@@ -17,7 +17,54 @@ final class SkinApplicationService {
         JOIN,
         SELECT,
         REFRESH,
-        RESET
+        RESET,
+        GUI,
+        RANDOM,
+        ADMIN_SET,
+        ADMIN_RESET;
+
+        boolean selects() {
+            return this == SELECT || this == GUI || this == RANDOM || this == ADMIN_SET;
+        }
+    }
+
+    private record Request(
+            Player target, CommandSender sender, Action action, Source source, long catalog) {
+        boolean protectedAccess() {
+            return target.hasPermission("leafskins.protected")
+                    || sender != null
+                            && sender != target
+                            && sender.hasPermission("leafskins.protected");
+        }
+
+        void authorize(Config config) {
+            if (!target.isConnected() || Bukkit.getPlayer(target.getUniqueId()) != target)
+                throw new Failure(DENIED);
+            if (action == Action.JOIN) {
+                if (sender != null) throw new Failure(DENIED);
+                return;
+            }
+            if (action == Action.ADMIN_SET || action == Action.ADMIN_RESET) {
+                if (sender == null
+                        || sender instanceof Player p
+                                && (!p.isConnected()
+                                        || Bukkit.getPlayer(p.getUniqueId()) != p
+                                        || !p.canSee(target))) throw new Failure(DENIED);
+            } else if (sender != target) throw new Failure(DENIED);
+            String node =
+                    switch (action) {
+                        case GUI, SELECT -> source.permission();
+                        case REFRESH -> "leafskins.refresh";
+                        case RESET -> "leafskins.reset";
+                        case RANDOM -> "leafskins.random";
+                        case ADMIN_SET -> "leafskins.admin.set";
+                        case ADMIN_RESET -> "leafskins.admin.reset";
+                        case JOIN -> throw new IllegalStateException();
+                    };
+            if (!sender.hasPermission(node)) throw new Failure(DENIED);
+            if (action == Action.GUI && (!config.gui() || !target.hasPermission("leafskins.gui")))
+                throw new Failure(DENIED);
+        }
     }
 
     private final LeafSkins plugin;
@@ -68,9 +115,64 @@ final class SkinApplicationService {
         return false;
     }
 
-    void request(Player player, CommandSender sender, Action action, Source source) {
+    Token token(Player p) {
+        var session = sessions.get(p.getUniqueId());
+        if (session == null || !p.isConnected() || Bukkit.getPlayer(p.getUniqueId()) != p)
+            throw new Failure(DENIED);
+        return session.token();
+    }
+
+    boolean current(Token token) {
+        var session = sessions.get(token.player());
+        return session != null && session.current(token);
+    }
+
+    void cancelGui(Player p) {
+        var session = sessions.get(p.getUniqueId());
+        if (session != null && session.guiPending) {
+            session.next();
+            session.cancellable = false;
+        }
+    }
+
+    void checkMenuSource(Player p, Source source) {
+        var config = plugin.config;
+        if (!config.defaults().contains(source)
+                && !(source.named() && plugin.names.contains(source.value())))
+            throw new Failure(MISSING);
+        if (plugin.editing(source)) throw new Failure(BUSY);
+        if (!p.hasPermission(source.permission())) throw new Failure(DENIED);
+        config.allow(source, null, p.hasPermission("leafskins.protected"));
+    }
+
+    private void recheck(Config c, Request request, SkinService.Choice choice) {
+        request.authorize(c);
+        if (request.action == Action.GUI) {
+            if (ClientRefreshService.containerOpen(request.target)) throw new Failure(UNSAFE);
+            checkMenuSource(request.target, request.source);
+        }
+        Source source = choice.policySource();
+        if (source != null
+                && source.named()
+                && request.action != Action.JOIN
+                && (plugin.catalogRevision != request.catalog || plugin.editing(source)))
+            throw new Failure(BUSY);
+        c.allow(
+                source,
+                choice.texture(),
+                choice.authenticatedOriginal() || request.protectedAccess());
+    }
+
+    void request(Player player, CommandSender sender, Action action, Source input) {
         LeafSkinAdapter.primary();
         var c = plugin.config;
+        if (!plugin.running || c == null) throw new Failure(BUSY);
+        Source source = action == Action.RANDOM ? SkinService.pick(c, true) : input;
+        Failure.require(action.selects() == (source != null));
+        var request = new Request(player, sender, action, source, plugin.catalogRevision);
+        request.authorize(c);
+        if (action == Action.GUI) checkMenuSource(player, source);
+        if (plugin.editing(source)) throw new Failure(BUSY);
         var s = sessions.get(player.getUniqueId());
         if (s == null || applying.contains(s.player) || plugin.overloaded()) {
             plugin.metrics.rejected.increment();
@@ -78,15 +180,14 @@ final class SkinApplicationService {
             return;
         }
         boolean admin = sender != null && sender != player;
-        boolean access =
-                player.hasPermission("leafskins.protected")
-                        || admin && sender.hasPermission("leafskins.protected");
+        boolean access = request.protectedAccess();
         if (source != null) c.allow(source, null, access);
         long now = System.nanoTime();
         if (!admin && sender != null && !player.hasPermission("leafskins.bypass.cooldown")) {
             if (s.nextChange != 0
                     && s.nextChange - now > 0
-                    && !(action == Action.RESET && s.cancellable)) {
+                    && !((action == Action.RESET || action == Action.ADMIN_RESET)
+                            && s.cancellable)) {
                 plugin.tell(
                         sender, "cooldown", Long.toString((s.nextChange - now) / 1000000000L + 1));
                 return;
@@ -94,7 +195,13 @@ final class SkinApplicationService {
             s.nextChange = now + c.cooldown() * 1000000000L;
         }
         var token = s.next();
-        s.cancellable = action == Action.SELECT || action == Action.REFRESH;
+        s.cancellable = action.selects() || action == Action.REFRESH;
+        s.guiPending = action == Action.GUI;
+        s.pendingAttempt = 0;
+        if (action != Action.JOIN && action != Action.GUI) {
+            plugin.menus.dismiss(player);
+            if (!valid(c, token)) return;
+        }
         boolean online = Bukkit.getOnlineMode();
         Deadline deadline = Deadline.after(c.infra().deadline());
         var rt = plugin.runtime;
@@ -109,7 +216,7 @@ final class SkinApplicationService {
                                 () -> {
                                     try {
                                         SkinService.Choice choice =
-                                                action == Action.SELECT
+                                                action.selects()
                                                         ? new SkinService.Choice(
                                                                 source,
                                                                 rt.skins()
@@ -126,8 +233,7 @@ final class SkinApplicationService {
                                                                         access,
                                                                         deadline);
                                         deadline.left();
-                                        plugin.main(
-                                                () -> finish(c, token, sender, action, choice, 0));
+                                        plugin.main(() -> finish(c, token, request, choice, 0));
                                     } catch (RuntimeException e) {
                                         fail(c, token, sender, e);
                                     }
@@ -139,6 +245,7 @@ final class SkinApplicationService {
         if (action == Action.JOIN || action == Action.REFRESH) {
             if (!plugin.jobs.serial(start)) {
                 s.cancellable = false;
+                s.pendingAttempt = -1;
                 plugin.error(sender, new Failure(BUSY));
             }
         } else start.run();
@@ -149,44 +256,36 @@ final class SkinApplicationService {
                 () -> {
                     if (valid(c, token)) {
                         sessions.get(token.player()).cancellable = false;
+                        sessions.get(token.player()).guiPending = false;
+                        sessions.get(token.player()).pendingAttempt = -1;
                         plugin.error(sender, e);
                     }
                 });
     }
 
     private void finish(
-            Config c,
-            Token token,
-            CommandSender sender,
-            Action action,
-            SkinService.Choice choice,
-            int attempt) {
+            Config c, Token token, Request request, SkinService.Choice choice, int attempt) {
         LeafSkinAdapter.primary();
         if (!valid(c, token)) return;
-        var player = Bukkit.getPlayer(token.player());
-        if (player == null || !player.isConnected()) return;
+        // Claim this completion before any re-entrant Leaf callbacks. Only DEFER rearms it.
+        var session = sessions.get(token.player());
+        if (session.pendingAttempt != attempt || !applying.add(token.player())) return;
+        session.pendingAttempt = -1;
+        var player = request.target;
+        var sender = request.sender;
         long start = System.nanoTime();
         boolean deferred = false;
-        applying.add(token.player());
         try {
-            if (choice.source() != null) {
-                boolean access =
-                        player.hasPermission("leafskins.protected")
-                                || sender != null
-                                        && sender != player
-                                        && sender.hasPermission("leafskins.protected");
-                c.allow(choice.source(), choice.texture(), access);
-            }
+            recheck(c, request, choice);
             if (adapter.apply(player, choice.texture()) == ClientRefreshService.Plan.DEFER) {
                 if (attempt >= 12) throw new Failure(UNSAFE);
-                deferred =
-                        plugin.later(
-                                () -> finish(c, token, sender, action, choice, attempt + 1), 20L);
+                deferred = plugin.later(() -> finish(c, token, request, choice, attempt + 1), 20L);
                 if (!deferred) throw new Failure(BUSY);
+                session.pendingAttempt = attempt + 1;
                 return;
             }
             if (!valid(c, token) || !player.isConnected()) return;
-            var session = sessions.get(token.player());
+            recheck(c, request, choice);
             session.selection =
                     (choice.source() == null
                                     ? "original/default"
@@ -194,7 +293,7 @@ final class SkinApplicationService {
                             + (choice.texture() == null
                                     ? ""
                                     : " (" + choice.texture().model() + ")");
-            if (action == Action.JOIN) return;
+            if (request.action == Action.JOIN) return;
             var pref =
                     choice.source() == null
                             ? null
@@ -219,8 +318,10 @@ final class SkinApplicationService {
         } catch (RuntimeException e) {
             plugin.error(sender, e);
         } finally {
-            var session = sessions.get(token.player());
-            if (!deferred && session != null && session.current(token)) session.cancellable = false;
+            if (!deferred && session.current(token)) {
+                session.cancellable = false;
+                session.guiPending = false;
+            }
             applying.remove(token.player());
             plugin.metrics.apply.record(start);
         }

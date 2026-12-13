@@ -17,7 +17,7 @@ interface SkinRepository extends AutoCloseable {
 
     List<String> names();
 
-    void define(String name, Texture texture);
+    List<String> define(String name, Texture texture);
 
     Preference read(UUID player);
 

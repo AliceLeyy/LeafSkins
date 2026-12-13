@@ -1,6 +1,8 @@
 # Verification record
 
-## Verified offline on 2026-12-13 UTC
+The [GUI review](gui-review.md) records the subsequent 54-test build and its remaining live checks.
+
+## Original import verified offline on 2026-12-13 UTC
 
 * JDK Temurin 25.0.5.1, Gradle wrapper 9.2.1 and Kotlin DSL. The dependency preparation script checked the preserved release and extracted API plus Brigadier. The final command `./gradlew --offline clean build` succeeded.
 * Leaf release SHA-256 `97e9325e3e0ce0c81d476db4020d52ce7490a4bb1a8280940fa0ac0c1ce0bbe2`. Leaf API SHA-256 `2e08479f36653615fc900c6a3eca54128ef548c9d4a3a098b3d6d7bfacb459fc`. See [inspection and decisions](design.md) for exact source revisions and verified call paths. The optional inspection script passed with the Mojang 26.3 bundler and build 39.

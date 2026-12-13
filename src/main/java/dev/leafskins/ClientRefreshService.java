@@ -15,14 +15,18 @@ final class ClientRefreshService {
         return unsafe ? Plan.DEFER : Plan.LEAF_VISIBLE_VIEWERS;
     }
 
-    static boolean unsafe(Player p) {
+    static boolean containerOpen(Player p) {
         var type = p.getOpenInventory().getType();
+        return type != InventoryType.CRAFTING && type != InventoryType.CREATIVE;
+    }
+
+    static boolean unsafe(Player p) {
         return p.isDead()
                 || !p.isValid()
                 || p.isSleeping()
                 || p.isInsideVehicle()
                 || !p.getPassengers().isEmpty()
-                || type != InventoryType.CRAFTING && type != InventoryType.CREATIVE
-                || !p.getItemOnCursor().getType().isAir();
+                || containerOpen(p)
+                || !p.getItemOnCursor().isEmpty();
     }
 }

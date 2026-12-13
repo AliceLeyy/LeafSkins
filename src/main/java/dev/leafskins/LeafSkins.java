@@ -32,6 +32,8 @@ public final class LeafSkins extends JavaPlugin implements Listener {
 
     final MetricsService metrics = new MetricsService();
     final SkinApplicationService players = new SkinApplicationService(this);
+    final SkinMenu menus = new SkinMenu(this);
+    long catalogRevision;
     private final AtomicInteger callbacks = new AtomicInteger();
     private ConfigurationService files;
     private boolean loading;
@@ -57,7 +59,7 @@ public final class LeafSkins extends JavaPlugin implements Listener {
         registerCommand("skin", new CommandService(this, false));
         registerCommand("skinadmin", new CommandService(this, true));
         getServer().getPluginManager().registerEvents(this, this);
-        getServer().getPluginManager().registerEvents(new SkinMenu.Events(this), this);
+        getServer().getPluginManager().registerEvents(menus, this);
         for (var player : Bukkit.getOnlinePlayers()) players.join(player);
         reload(null);
     }
@@ -69,11 +71,12 @@ public final class LeafSkins extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void quit(PlayerQuitEvent event) {
+        menus.quit(event.getPlayer());
         players.quit(event.getPlayer());
     }
 
     void reload(CommandSender sender) {
-        if (loading || overloaded()) {
+        if (loading || !editing.isEmpty() || overloaded()) {
             tell(sender, "BUSY", "");
             return;
         }
@@ -89,9 +92,15 @@ public final class LeafSkins extends JavaPlugin implements Listener {
                             var list = runtime.db().names();
                             main(
                                     () -> {
+                                        if (sender != null && !authorized(sender, "reload")) {
+                                            loading = false;
+                                            tell(sender, "DENIED", "");
+                                            return;
+                                        }
                                         players.invalidate();
                                         config = next;
                                         names = list;
+                                        menus.closeAll();
                                         loading = false;
                                         tell(sender, "reload", "");
                                     });
@@ -227,15 +236,26 @@ public final class LeafSkins extends JavaPlugin implements Listener {
             metrics.rejected.increment();
             return false;
         }
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        this,
-                        () -> {
-                            callbacks.decrementAndGet();
-                            if (running) main(task);
-                        },
-                        delay);
-        return true;
+        try {
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () -> {
+                                if (!running) {
+                                    callbacks.decrementAndGet();
+                                    return;
+                                }
+                                // Keep the reserved callback slot until drain() consumes this task.
+                                inbox.add(task);
+                                scheduleDrain();
+                            },
+                            delay);
+            return true;
+        } catch (RuntimeException e) {
+            callbacks.decrementAndGet();
+            metrics.rejected.increment();
+            return false;
+        }
     }
 
     void tell(CommandSender sender, String key, String value) {
@@ -257,9 +277,23 @@ public final class LeafSkins extends JavaPlugin implements Listener {
 
     private final Set<String> editing = new HashSet<>();
 
+    boolean editing(Source source) {
+        return source != null && source.named() && editing.contains(source.value());
+    }
+
+    private static boolean authorized(CommandSender sender, String verb) {
+        return (!(sender instanceof Player p)
+                        || p.isConnected() && Bukkit.getPlayer(p.getUniqueId()) == p)
+                && sender.hasPermission("leafskins.admin." + verb);
+    }
+
     void edit(CommandSender sender, String name, Source src) {
-        if (editing.size() >= 64 || overloaded() || !editing.add(name)) throw new Failure(BUSY);
+        String verb = src == null ? "delete" : "create";
+        if (!authorized(sender, verb)) throw new Failure(DENIED);
+        if (loading || editing(src) || editing.size() >= 64 || overloaded() || !editing.add(name))
+            throw new Failure(BUSY);
         var snapshot = config;
+        long catalog = catalogRevision;
         var rt = runtime;
         boolean access = sender.hasPermission("leafskins.protected");
         Consumer<Texture> persist =
@@ -268,15 +302,31 @@ public final class LeafSkins extends JavaPlugin implements Listener {
                         editing.remove(name);
                         return;
                     }
+                    try {
+                        if (!authorized(sender, verb)) throw new Failure(DENIED);
+                        if (src != null) {
+                            if (src.named()
+                                    && (catalog != catalogRevision
+                                            || !name.equals(src.value()) && editing(src)))
+                                throw new Failure(BUSY);
+                            snapshot.allow(
+                                    src, texture, sender.hasPermission("leafskins.protected"));
+                        }
+                    } catch (RuntimeException e) {
+                        editing.remove(name);
+                        error(sender, e);
+                        return;
+                    }
                     if (!jobs.serial(
                             () -> {
                                 try {
-                                    rt.db().define(name, texture);
-                                    var list = rt.db().names();
+                                    var list = rt.db().define(name, texture);
                                     main(
                                             () -> {
                                                 editing.remove(name);
+                                                catalogRevision++;
                                                 names = list;
+                                                menus.closeAll();
                                                 tell(sender, "saved", name);
                                             });
                                 } catch (RuntimeException e) {
@@ -346,6 +396,7 @@ public final class LeafSkins extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         running = false;
+        menus.closeAll();
         players.clear();
         inbox.clear();
         if (jobs == null) return;
