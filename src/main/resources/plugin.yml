@@ -1,0 +1,54 @@
+name: LeafSkins
+main: dev.leafskins.LeafSkins
+version: '1.0.0'
+api-version: '26.3'
+description: Signed skin restoration and selection for Leaf 26.3
+permissions:
+  leafskins.set:
+    default: true
+  leafskins.uuid:
+    default: true
+  leafskins.select:
+    default: true
+  leafskins.reset:
+    default: true
+  leafskins.refresh:
+    default: true
+  leafskins.random:
+    default: true
+  leafskins.list:
+    default: true
+  leafskins.info:
+    default: true
+  leafskins.help:
+    default: true
+  leafskins.gui:
+    default: true
+  leafskins.url:
+    default: op
+  leafskins.protected:
+    default: op
+  leafskins.bypass.cooldown:
+    default: op
+  leafskins.admin.set:
+    default: op
+  leafskins.admin.reset:
+    default: op
+  leafskins.admin.create:
+    default: op
+  leafskins.admin.delete:
+    default: op
+  leafskins.admin.inspect:
+    default: op
+  leafskins.admin.cache:
+    default: op
+  leafskins.admin.invalidate:
+    default: op
+  leafskins.admin.provider:
+    default: op
+  leafskins.admin.reload:
+    default: op
+  leafskins.admin.debug:
+    default: op
+  leafskins.admin.help:
+    default: op

@@ -1,0 +1,13 @@
+# LeafSkins for Leaf 26.3. Reload language, cooldown, GUI and debug with /skinadmin reload.
+language: en_US # en_US or vi_VN
+cooldown-seconds: 30
+gui: true
+debug: false # Error categories only. No payload logging.
+
+# Restart after changing limits or cache policy. Durations are seconds.
+max-jobs: 128
+cache-size: 4096
+disk-entries: 20000
+ttl-seconds: 21600
+negative-seconds: 45
+stale-seconds: 86400 # Additional time to serve a cached result during revalidation.

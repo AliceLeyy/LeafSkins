@@ -1,0 +1,7 @@
+# Reload with /skinadmin reload. Use usernames, UUIDs, or quoted named skins such as "@forest".
+# With an empty list a missing original uses the client's built-in appearance.
+defaults: []
+random-default: true # false selects the first entry on fallback. /skin random always samples the list.
+# Policies also accept hash:<lowercase texture hash>. A blacklist has no bypass.
+blacklist: []
+protected: [] # Requires leafskins.protected for selection. A signed original may be restored.

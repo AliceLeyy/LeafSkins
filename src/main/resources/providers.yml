@@ -1,0 +1,22 @@
+# Restart after changing providers. The deadline includes the full resolution pipeline.
+connect-ms: 2000
+request-ms: 8000
+deadline-ms: 15000
+retries: 1 # Only retry transient reads. Never repeat a signing submission.
+
+# Each provider has a separate token bucket and concurrency limit.
+mojang-parallel: 4
+mojang-per-minute: 60
+session-parallel: 4
+session-per-minute: 60
+image-parallel: 2
+image-per-minute: 12
+mineskin-parallel: 1
+mineskin-per-minute: 6
+
+# Requires both an exact, lowercase hostname list and a MineSkin key in the named environment variable.
+# Example image-hosts: [skins.example.org]
+# Only direct HTTPS PNG paths are accepted. No query, redirects or credentials.
+url-enabled: false
+image-hosts: []
+mineskin-key-env: LEAFSKINS_MINESKIN_KEY

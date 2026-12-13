@@ -1,0 +1,11 @@
+# Restart required. SQLite uses plugins/LeafSkins/skins.db, one connection, WAL and a 1500 ms busy timeout.
+backend: sqlite # sqlite, mariadb or mysql
+
+# Shared storage uses MariaDB Connector/J with TLS and hostname verification.
+# Create the schema and set the environment variable before starting Leaf.
+host: db.example.org
+port: 3306
+database: leafskins
+username: leafskins
+password-env: LEAFSKINS_DB_PASSWORD
+pool-size: 4
